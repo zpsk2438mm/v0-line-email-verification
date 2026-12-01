@@ -152,6 +152,24 @@ export default function ProfilePage() {
       ? `${lineUserId}:${userEmail.toLowerCase()}`
       : "";
 
+  const [notification, setNotification] = useState<{ identity: string; enabled: boolean; enableUrl?: string } | null>(null);
+  const [notificationError, setNotificationError] = useState("");
+  const [notificationRefresh, setNotificationRefresh] = useState(0);
+  useEffect(() => {
+    if (!identityKey || liffLoading) return;
+    let cancelled = false;
+    setNotification(null);
+    setNotificationError("");
+    void contactRequest("/api/line-notification-status", "GET").then((data) => {
+      if (cancelled) return;
+      if (!data?.success || typeof data.enabled !== "boolean") throw new Error("通知狀態格式錯誤");
+      const url = typeof data.enableUrl === "string" && data.enableUrl.startsWith("https://line.me/R/oaMessage/") ? data.enableUrl : undefined;
+      setNotification({ identity: identityKey, enabled: data.enabled, enableUrl: url });
+    }).catch((e) => { if (!cancelled) setNotificationError(e instanceof Error ? e.message : "無法確認通知狀態"); });
+    return () => { cancelled = true; };
+  }, [identityKey, liffLoading, notificationRefresh, refreshVersion]);
+  const currentNotification = notification?.identity === identityKey ? notification : null;
+
   const identityRef = useRef(identityKey);
 
   useEffect(() => {
@@ -634,6 +652,21 @@ export default function ProfilePage() {
           </Link>
 
         </div>
+
+        <Card className="border-none shadow-sm rounded-[32px] bg-white p-5 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="rounded-2xl bg-orange-50 p-3"><BellRing className="h-6 w-6 text-[#D35400]" /></div>
+            <div className="flex-1"><h3 className="font-black text-slate-800">LINE 通知服務</h3><p className="text-xs text-slate-500">資想聽你說</p></div>
+            <Badge className="bg-orange-50 text-[#D35400] border-none">{currentNotification ? currentNotification.enabled ? "已啟用" : "尚未啟用" : notificationError ? "確認失敗" : "確認中"}</Badge>
+          </div>
+          <p className="text-xs text-slate-500">接收商品審核、買家聯繫、智慧媒合及商品下架通知。</p>
+          {currentNotification?.enabled ? <div className="rounded-xl bg-orange-50 p-3 text-center text-sm font-bold text-[#D35400]">LINE 通知帳號已完成綁定</div> : currentNotification?.enableUrl ? <>
+            <a href={currentNotification.enableUrl} className="flex h-11 items-center justify-center rounded-xl bg-[#D35400] hover:bg-[#A04000] text-white font-bold">啟用 LINE 通知</a>
+            <p className="text-xs text-slate-500">開啟 LINE 後送出預填訊息，再點擊帳號綁定按鈕，完成後返回此頁。</p>
+          </> : null}
+          {notificationError && <p role="alert" className="text-xs text-red-600">{notificationError}</p>}
+          <Button type="button" variant="outline" className="w-full rounded-xl border-orange-100 text-[#D35400] gap-2" onClick={() => setNotificationRefresh(v => v + 1)}><RefreshCw className="h-4 w-4" />重新確認啟用狀態</Button>
+        </Card>
 
         {/* ==================================
             智慧媒合提醒入口
