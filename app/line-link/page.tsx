@@ -175,7 +175,7 @@ function LineLinkContent() {
 
             <button
               onClick={login}
-              className="w-full rounded-xl bg-[#06C755] px-4 py-3 font-bold text-white"
+              className="w-full rounded-xl bg-[#D35400] px-4 py-3 font-bold text-white"
             >
               使用 LINE 登入
             </button>
@@ -239,7 +239,7 @@ function LineLinkContent() {
           </div>
         ) : (
           <div className="mt-6 space-y-4">
-            <div className="flex items-start gap-3 rounded-xl bg-green-50 p-4 text-sm text-green-800">
+            <div className="flex items-start gap-3 rounded-xl bg-orange-50 p-4 text-sm text-[#A04000]">
               <CheckCircle2 className="h-5 w-5 shrink-0" />
               <div>
                 <p className="font-bold">
@@ -270,7 +270,7 @@ function LineLinkContent() {
         )}
 
         {notice && (
-          <div className="mt-5 rounded-xl bg-green-50 p-3 text-sm text-green-700">
+          <div className="mt-5 rounded-xl bg-orange-50 p-3 text-sm text-[#D35400]">
             {notice}
           </div>
         )}
