@@ -213,7 +213,7 @@ function enableNotificationMessage(): LineMessage {
       header: {
         type: "box",
         layout: "vertical",
-        backgroundColor: "#06C755",
+        backgroundColor: "#D35400",
         paddingAll: "20px",
         contents: [
           {
@@ -287,7 +287,7 @@ function enableNotificationMessage(): LineMessage {
           {
             type: "button",
             style: "primary",
-            color: "#06C755",
+            color: "#D35400",
             action: {
               type: "postback",
               label: "啟用通知",
@@ -325,7 +325,7 @@ function accountBindingMessage(
       header: {
         type: "box",
         layout: "vertical",
-        backgroundColor: "#06C755",
+        backgroundColor: "#D35400",
         paddingAll: "20px",
         contents: [
           {
@@ -392,7 +392,7 @@ function accountBindingMessage(
           {
             type: "button",
             style: "primary",
-            color: "#06C755",
+            color: "#D35400",
             action: {
               type: "uri",
               label: "開始帳號綁定",
@@ -432,7 +432,7 @@ function alreadyBoundMessage(): LineMessage {
           {
             type: "text",
             text: "✓ 已完成帳號綁定",
-            color: "#06C755",
+            color: "#D35400",
             weight: "bold",
             size: "xl",
             wrap: true,
@@ -453,7 +453,7 @@ function alreadyBoundMessage(): LineMessage {
           {
             type: "button",
             style: "primary",
-            color: "#06C755",
+            color: "#D35400",
             action: {
               type: "uri",
               label: "返回二手物平台",
