@@ -19,6 +19,9 @@ const LINE_USER_ID_REGEX =
 
 const LINE_REQUEST_TIMEOUT_MS = 10000;
 
+const ENABLE_NOTIFICATION_ACTION =
+  "action=enable_notification";
+
 interface LineEvent {
   type: string;
   source?: {
@@ -28,6 +31,9 @@ interface LineEvent {
   message?: {
     type?: string;
     text?: string;
+  };
+  postback?: {
+    data?: string;
   };
   link?: {
     result?: string;
@@ -40,14 +46,22 @@ interface LineWebhookBody {
   events?: LineEvent[];
 }
 
+type LineMessage = Record<string, unknown>;
+
+// ==========================================
 // SHA-256 雜湊
+// ==========================================
+
 function hashValue(value: string): string {
   return createHash("sha256")
     .update(value, "utf8")
     .digest("hex");
 }
 
+// ==========================================
 // 驗證 LINE 官方簽章
+// ==========================================
+
 function verifySignature(
   rawBody: Buffer,
   signature: string,
@@ -71,12 +85,15 @@ function verifySignature(
   );
 }
 
+// ==========================================
 // 共用 LINE API 請求
+// ==========================================
+
 async function requestLine(
   endpoint: "reply" | "push",
   payload: Record<string, unknown>,
   accessToken: string
-): Promise<void> {
+): Promise<boolean> {
   const controller = new AbortController();
 
   const timer = setTimeout(
@@ -105,44 +122,69 @@ async function requestLine(
         `LINE ${endpoint} 失敗：HTTP`,
         response.status
       );
+
+      return false;
     }
+
+    return true;
   } catch {
     console.error(
       `LINE ${endpoint} 請求失敗或逾時`
     );
+
+    return false;
   } finally {
     clearTimeout(timer);
   }
 }
 
-// 回覆官方帳號訊息
-async function replyLine(
+// ==========================================
+// 回覆 LINE 訊息
+// 支援文字及 Flex Message
+// ==========================================
+
+async function replyMessages(
   replyToken: string,
-  message: string,
+  messages: LineMessage[],
   accessToken: string
-): Promise<void> {
-  await requestLine(
+): Promise<boolean> {
+  return requestLine(
     "reply",
     {
       replyToken,
-      messages: [
-        {
-          type: "text",
-          text: message,
-        },
-      ],
+      messages,
     },
     accessToken
   );
 }
 
+async function replyLine(
+  replyToken: string,
+  message: string,
+  accessToken: string
+): Promise<boolean> {
+  return replyMessages(
+    replyToken,
+    [
+      {
+        type: "text",
+        text: message,
+      },
+    ],
+    accessToken
+  );
+}
+
+// ==========================================
 // 主動發送 LINE 訊息
+// ==========================================
+
 async function pushLine(
   messagingUserId: string,
   message: string,
   accessToken: string
-): Promise<void> {
-  await requestLine(
+): Promise<boolean> {
+  return requestLine(
     "push",
     {
       to: messagingUserId,
@@ -157,7 +199,277 @@ async function pushLine(
   );
 }
 
+// ==========================================
+// 啟用通知 Flex Message
+// ==========================================
+
+function enableNotificationMessage(): LineMessage {
+  return {
+    type: "flex",
+    altText: "資想聽你說－啟用 LINE 通知",
+    contents: {
+      type: "bubble",
+      size: "mega",
+      header: {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: "#06C755",
+        paddingAll: "20px",
+        contents: [
+          {
+            type: "text",
+            text: "資想聽你說",
+            color: "#FFFFFF",
+            weight: "bold",
+            size: "xl",
+          },
+          {
+            type: "text",
+            text: "南臺二手物平台",
+            color: "#FFFFFF",
+            size: "sm",
+            margin: "sm",
+          },
+        ],
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "md",
+        paddingAll: "20px",
+        contents: [
+          {
+            type: "text",
+            text: "啟用 LINE 通知",
+            weight: "bold",
+            size: "xl",
+            color: "#111827",
+          },
+          {
+            type: "text",
+            text: "完成帳號綁定後，即可使用以下通知服務：",
+            wrap: true,
+            size: "sm",
+            color: "#6B7280",
+          },
+          {
+            type: "separator",
+            margin: "md",
+          },
+          {
+            type: "text",
+            text: "✓ 商品審核結果通知",
+            size: "sm",
+            color: "#374151",
+            wrap: true,
+          },
+          {
+            type: "text",
+            text: "✓ 買家聯繫商品通知",
+            size: "sm",
+            color: "#374151",
+            wrap: true,
+          },
+          {
+            type: "text",
+            text: "✓ 智慧媒合關鍵字通知",
+            size: "sm",
+            color: "#374151",
+            wrap: true,
+          },
+        ],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          {
+            type: "button",
+            style: "primary",
+            color: "#06C755",
+            action: {
+              type: "postback",
+              label: "啟用通知",
+              data: ENABLE_NOTIFICATION_ACTION,
+            },
+          },
+          {
+            type: "button",
+            style: "link",
+            action: {
+              type: "uri",
+              label: "前往二手市集",
+              uri: `${SITE_URL}/products`,
+            },
+          },
+        ],
+      },
+    },
+  };
+}
+
+// ==========================================
+// 正式帳號綁定 Flex Message
+// ==========================================
+
+function accountBindingMessage(
+  link: string
+): LineMessage {
+  return {
+    type: "flex",
+    altText: "請完成 LINE 通知帳號綁定",
+    contents: {
+      type: "bubble",
+      size: "mega",
+      header: {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: "#06C755",
+        paddingAll: "20px",
+        contents: [
+          {
+            type: "text",
+            text: "LINE 通知服務",
+            color: "#FFFFFF",
+            weight: "bold",
+            size: "xl",
+          },
+          {
+            type: "text",
+            text: "安全帳號配對",
+            color: "#FFFFFF",
+            size: "sm",
+            margin: "sm",
+          },
+        ],
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "md",
+        paddingAll: "20px",
+        contents: [
+          {
+            type: "text",
+            text: "開始帳號綁定",
+            weight: "bold",
+            size: "xl",
+            color: "#111827",
+          },
+          {
+            type: "text",
+            text: "請點擊下方按鈕，完成網站帳號與 LINE 官方帳號的安全配對。",
+            wrap: true,
+            size: "sm",
+            color: "#4B5563",
+          },
+          {
+            type: "separator",
+            margin: "md",
+          },
+          {
+            type: "text",
+            text: "⏰ 配對連結有效時間：10 分鐘",
+            wrap: true,
+            size: "sm",
+            color: "#D97706",
+          },
+          {
+            type: "text",
+            text: "🔒 此連結僅供本人使用，請勿分享給其他人。",
+            wrap: true,
+            size: "sm",
+            color: "#6B7280",
+          },
+        ],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          {
+            type: "button",
+            style: "primary",
+            color: "#06C755",
+            action: {
+              type: "uri",
+              label: "開始帳號綁定",
+              uri: link,
+            },
+          },
+          {
+            type: "button",
+            style: "link",
+            action: {
+              type: "postback",
+              label: "重新取得綁定連結",
+              data: ENABLE_NOTIFICATION_ACTION,
+            },
+          },
+        ],
+      },
+    },
+  };
+}
+
+// ==========================================
+// 已完成綁定 Flex Message
+// ==========================================
+
+function alreadyBoundMessage(): LineMessage {
+  return {
+    type: "flex",
+    altText: "LINE 通知已完成帳號綁定",
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "md",
+        contents: [
+          {
+            type: "text",
+            text: "✓ 已完成帳號綁定",
+            color: "#06C755",
+            weight: "bold",
+            size: "xl",
+            wrap: true,
+          },
+          {
+            type: "text",
+            text: "你的 LINE 帳號已完成通知配對，不需要再次綁定。",
+            size: "sm",
+            color: "#4B5563",
+            wrap: true,
+          },
+        ],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        contents: [
+          {
+            type: "button",
+            style: "primary",
+            color: "#06C755",
+            action: {
+              type: "uri",
+              label: "返回二手物平台",
+              uri: SITE_URL,
+            },
+          },
+        ],
+      },
+    },
+  };
+}
+
+// ==========================================
 // 新版帳號配對結果
+// ==========================================
+
 function accountLinkMessage(
   result: string
 ): string {
@@ -167,8 +479,8 @@ function accountLinkMessage(
         "🎉 LINE 商品通知啟用成功！\n\n" +
         "你的「資想聽你說」網站帳號" +
         "已經成功連結官方帳號。\n\n" +
-        "之後有買家聯絡你的商品，" +
-        "就可以收到 LINE 通知。🧡"
+        "之後即可使用商品審核、買家聯繫" +
+        "及智慧媒合通知服務。🧡"
       );
 
     case "already_bound":
@@ -180,10 +492,14 @@ function accountLinkMessage(
     default:
       return (
         "⚠️ 配對連結無效、已使用或已過期，" +
-        "請重新傳送「啟用通知」。"
+        "請重新點擊「啟用通知」。"
       );
   }
 }
+
+// ==========================================
+// LINE Webhook
+// ==========================================
 
 export async function POST(
   req: NextRequest
@@ -322,7 +638,7 @@ export async function POST(
 
     try {
       // ==================================
-      // 4. 新版 LINE Account Linking
+      // 4. 正式 LINE Account Linking
       // ==================================
 
       if (event.type === "accountLink") {
@@ -374,29 +690,59 @@ export async function POST(
       }
 
       // ==================================
-      // 5. 處理 LINE 文字訊息
+      // 5. 確認 Reply Token
       // ==================================
 
       if (
-        event.type !== "message" ||
-        event.message?.type !== "text" ||
-        typeof event.message.text !==
-          "string" ||
-        typeof event.replyToken !==
-          "string" ||
+        typeof event.replyToken !== "string" ||
         !event.replyToken
       ) {
         continue;
       }
 
-      const message =
-        event.message.text.trim();
+      const replyToken = event.replyToken;
 
       // ==================================
-      // 6. 啟用 LINE 商品通知
+      // 6. 加入好友時顯示啟用通知按鈕
       // ==================================
 
-      if (message === "啟用通知") {
+      if (event.type === "follow") {
+        await replyMessages(
+          replyToken,
+          [enableNotificationMessage()],
+          accessToken
+        );
+
+        continue;
+      }
+
+      // ==================================
+      // 7. 解析文字及 Postback 按鈕
+      // ==================================
+
+      const isTextMessage =
+        event.type === "message" &&
+        event.message?.type === "text" &&
+        typeof event.message.text === "string";
+
+      const message = isTextMessage
+        ? event.message!.text!.trim()
+        : "";
+
+      const isEnablePostback =
+        event.type === "postback" &&
+        event.postback?.data ===
+          ENABLE_NOTIFICATION_ACTION;
+
+      const isEnableText =
+        message === "啟用通知";
+
+      // ==================================
+      // 8. 啟用 LINE 商品通知
+      // 支援文字及按鈕
+      // ==================================
+
+      if (isEnablePostback || isEnableText) {
         const {
           data: existing,
           error: lookupError,
@@ -414,9 +760,9 @@ export async function POST(
         }
 
         if (existing) {
-          await replyLine(
-            event.replyToken,
-            "✅ 你已經啟用「資想聽你說」LINE 商品通知，不需要再次綁定！🧡",
+          await replyMessages(
+            replyToken,
+            [alreadyBoundMessage()],
             accessToken
           );
 
@@ -457,15 +803,9 @@ export async function POST(
         const link =
           `${SITE_URL}/line-link?ticket=${ticket}`;
 
-        await replyLine(
-          event.replyToken,
-          "🧡 歡迎使用「資想聽你說」！\n\n" +
-            "請點擊下面的專屬連結，" +
-            "完成 LINE 商品通知配對：\n\n" +
-            link +
-            "\n\n⏰ 連結有效時間為 10 分鐘。\n" +
-            "🔒 請勿將此連結分享給其他人。\n\n" +
-            "完成配對後，就可以收到商品通知！",
+        await replyMessages(
+          replyToken,
+          [accountBindingMessage(link)],
           accessToken
         );
 
@@ -473,32 +813,61 @@ export async function POST(
       }
 
       // ==================================
-      // 7. 舊版六位數綁定已停止
-      // 不再呼叫舊版綁定 RPC
+      // 9. 舊版六位數綁定已停止
       // ==================================
 
       if (/^[0-9]{6}$/.test(message)) {
-        await replyLine(
-          event.replyToken,
-          "⚠️ 舊版六位數綁定功能已停止使用。\n\n" +
-            "請直接傳送「啟用通知」，" +
-            "取得新版專屬配對連結。🧡",
+        await replyMessages(
+          replyToken,
+          [
+            {
+              type: "text",
+              text:
+                "⚠️ 舊版六位數綁定功能已停止使用。\n\n" +
+                "請使用下方的「啟用通知」按鈕，" +
+                "取得新版專屬配對連結。",
+            },
+            enableNotificationMessage(),
+          ],
           accessToken
         );
 
         continue;
       }
-    } catch {
+
+      // ==================================
+      // 10. 通知服務選單
+      // ==================================
+
+      if (
+        message === "通知設定" ||
+        message === "通知服務" ||
+        message === "功能選單" ||
+        message === "開始使用"
+      ) {
+        await replyMessages(
+          replyToken,
+          [enableNotificationMessage()],
+          accessToken
+        );
+
+        continue;
+      }
+    } catch (error) {
       console.error(
-        "LINE Webhook 事件處理失敗"
+        "LINE Webhook 事件處理失敗",
+        error instanceof Error
+          ? error.name
+          : "Unknown error"
       );
 
       processingFailed = true;
     }
   }
 
-  // 資料庫事件處理失敗時，
-  // 回傳 500，讓 LINE 有機會重送。
+  // ==================================
+  // 11. 回傳 Webhook 處理結果
+  // ==================================
 
   if (processingFailed) {
     return NextResponse.json(
