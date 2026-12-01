@@ -14,6 +14,9 @@ const UUID_PATTERN =
 const SELECT_FIELDS =
   "id, keyword, is_active, created_at, updated_at";
 
+const LINE_USER_ID_PATTERN =
+  /^U[0-9a-fA-F]{32}$/;
+
 // ==========================================
 // 共用回應函式
 // ==========================================
@@ -33,11 +36,16 @@ function success(data: object, status = 200) {
   );
 }
 
-function fail(message: string, status = 400) {
+function fail(
+  message: string,
+  status = 400,
+  code?: string
+) {
   return NextResponse.json(
     {
       success: false,
       error: message,
+      ...(code ? { code } : {}),
     },
     {
       status,
@@ -52,7 +60,26 @@ function fail(message: string, status = 400) {
 // 共用錯誤處理
 // ==========================================
 
+class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code: string
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 function handleError(error: unknown) {
+  if (error instanceof ApiError) {
+    return fail(
+      error.message,
+      error.status,
+      error.code
+    );
+  }
+
   const message =
     error instanceof Error
       ? error.message
@@ -61,11 +88,19 @@ function handleError(error: unknown) {
   console.error("[Keyword Alerts]", message);
 
   if (message.includes("伺服器設定")) {
-    return fail(message, 500);
+    return fail(
+      "伺服器設定不完整",
+      500,
+      "SERVER_CONFIG_ERROR"
+    );
   }
 
   if (message.includes("無法連線")) {
-    return fail(message, 503);
+    return fail(
+      "服務暫時無法連線",
+      503,
+      "SERVICE_UNAVAILABLE"
+    );
   }
 
   if (
@@ -74,10 +109,18 @@ function handleError(error: unknown) {
     message.includes("憑證") ||
     message.includes("LINE")
   ) {
-    return fail(message, 401);
+    return fail(
+      message,
+      401,
+      "AUTHENTICATION_REQUIRED"
+    );
   }
 
-  return fail("操作失敗，請稍後再試", 500);
+  return fail(
+    "操作失敗，請稍後再試",
+    500,
+    "INTERNAL_ERROR"
+  );
 }
 
 // ==========================================
@@ -109,12 +152,23 @@ async function readBody(req: NextRequest) {
 }
 
 // ==========================================
-// 驗證 LINE 與學校信箱綁定狀態
+// 網站身分驗證
+// LINE 登入 + 學校信箱
 // ==========================================
 
 async function getIdentity(req: NextRequest) {
-  const identity = await verifiedIdentity(req);
+  return verifiedIdentity(req);
+}
 
+// ==========================================
+// 獨立檢查 LINE 通知綁定狀態
+// ==========================================
+
+async function getNotificationStatus(
+  identity: Awaited<
+    ReturnType<typeof verifiedIdentity>
+  >
+) {
   const { admin, lineUserId, email } = identity;
 
   const { data: binding, error } = await admin
@@ -125,34 +179,68 @@ async function getIdentity(req: NextRequest) {
 
   if (error) {
     console.error(
-      "[Keyword Alerts] 查詢綁定失敗:",
+      "[Keyword Alerts] 查詢通知綁定失敗:",
       error.code
     );
 
-    throw new Error("無法確認通知帳號");
-  }
-
-  if (
-    !binding ||
-    !binding.messaging_user_id ||
-    binding.verified_email?.toLowerCase() !== email
-  ) {
-    throw new Error(
-      "請先完成 LINE 官方帳號通知綁定驗證"
+    throw new ApiError(
+      "暫時無法確認通知帳號",
+      503,
+      "NOTIFICATION_STATUS_UNAVAILABLE"
     );
   }
 
-  return identity;
+  if (!binding) {
+    return false;
+  }
+
+  if (
+    typeof binding.messaging_user_id !== "string" ||
+    !LINE_USER_ID_PATTERN.test(
+      binding.messaging_user_id
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    typeof binding.verified_email !== "string" ||
+    typeof email !== "string"
+  ) {
+    return false;
+  }
+
+  return (
+    binding.verified_email.trim().toLowerCase() ===
+    email.trim().toLowerCase()
+  );
+}
+
+// ==========================================
+// 尚未啟用通知的統一回應
+// ==========================================
+
+function notificationRequired() {
+  return fail(
+    "請先啟用 LINE 官方帳號通知",
+    403,
+    "NOTIFICATION_BINDING_REQUIRED"
+  );
 }
 
 // ==========================================
 // GET：查詢自己的關鍵字
+// 不強制要求通知綁定
 // ==========================================
 
 export async function GET(req: NextRequest) {
   try {
-    const { admin, lineUserId } =
-      await getIdentity(req);
+    const identity = await getIdentity(req);
+
+    const { admin, lineUserId } = identity;
+
+    const notificationEnabled =
+      await getNotificationStatus(identity);
 
     const { data, error } = await admin
       .from("keyword_alerts")
@@ -168,7 +256,10 @@ export async function GET(req: NextRequest) {
         error
       );
 
-      return fail("無法取得關鍵字資料", 500);
+      return fail(
+        "無法取得關鍵字資料",
+        500
+      );
     }
 
     const alerts = data || [];
@@ -177,6 +268,7 @@ export async function GET(req: NextRequest) {
       alerts,
       count: alerts.length,
       maxKeywords: MAX_KEYWORDS,
+      notificationEnabled,
     });
   } catch (error) {
     return handleError(error);
@@ -185,12 +277,18 @@ export async function GET(req: NextRequest) {
 
 // ==========================================
 // POST：新增關鍵字
+// 必須完成 LINE 通知綁定
 // ==========================================
 
 export async function POST(req: NextRequest) {
   try {
-    const { admin, lineUserId } =
-      await getIdentity(req);
+    const identity = await getIdentity(req);
+
+    const { admin, lineUserId } = identity;
+
+    if (!(await getNotificationStatus(identity))) {
+      return notificationRequired();
+    }
 
     const body = await readBody(req);
 
@@ -202,8 +300,6 @@ export async function POST(req: NextRequest) {
       typeof body.keyword === "string"
         ? body.keyword.trim()
         : "";
-
-    // 驗證關鍵字內容
 
     if (!keyword) {
       return fail("請輸入追蹤關鍵字");
@@ -220,13 +316,13 @@ export async function POST(req: NextRequest) {
       return fail("關鍵字包含不支援的字元");
     }
 
-    // 查詢目前的關鍵字
-
-    const { data: existing, error: existingError } =
-      await admin
-        .from("keyword_alerts")
-        .select("id, keyword")
-        .eq("line_user_id", lineUserId);
+    const {
+      data: existing,
+      error: existingError,
+    } = await admin
+      .from("keyword_alerts")
+      .select("id, keyword")
+      .eq("line_user_id", lineUserId);
 
     if (existingError) {
       console.error(
@@ -234,12 +330,13 @@ export async function POST(req: NextRequest) {
         existingError
       );
 
-      return fail("無法確認關鍵字資料", 500);
+      return fail(
+        "無法確認關鍵字資料",
+        500
+      );
     }
 
     const alerts = existing || [];
-
-    // 防止重複關鍵字
 
     const duplicate = alerts.some(
       (item) =>
@@ -248,19 +345,20 @@ export async function POST(req: NextRequest) {
     );
 
     if (duplicate) {
-      return fail("你已經追蹤過這個關鍵字", 409);
+      return fail(
+        "你已經追蹤過這個關鍵字",
+        409,
+        "DUPLICATE_KEYWORD"
+      );
     }
-
-    // 限制最多 10 組
 
     if (alerts.length >= MAX_KEYWORDS) {
       return fail(
         "每位使用者最多只能追蹤 10 組關鍵字",
-        409
+        409,
+        "KEYWORD_LIMIT_REACHED"
       );
     }
-
-    // 新增關鍵字
 
     const { data, error } = await admin
       .from("keyword_alerts")
@@ -278,16 +376,13 @@ export async function POST(req: NextRequest) {
         error
       );
 
-      // 資料庫唯一索引防止重複新增
-
       if (error.code === "23505") {
         return fail(
           "你已經追蹤過這個關鍵字",
-          409
+          409,
+          "DUPLICATE_KEYWORD"
         );
       }
-
-      // 資料庫 Trigger 限制最多 10 組
 
       if (
         error.message.includes("最多") ||
@@ -295,7 +390,8 @@ export async function POST(req: NextRequest) {
       ) {
         return fail(
           "每位使用者最多只能追蹤 10 組關鍵字",
-          409
+          409,
+          "KEYWORD_LIMIT_REACHED"
         );
       }
 
@@ -316,12 +412,14 @@ export async function POST(req: NextRequest) {
 
 // ==========================================
 // PUT：開啟或暫停關鍵字通知
+// 開啟需要綁定，暫停不需要
 // ==========================================
 
 export async function PUT(req: NextRequest) {
   try {
-    const { admin, lineUserId } =
-      await getIdentity(req);
+    const identity = await getIdentity(req);
+
+    const { admin, lineUserId } = identity;
 
     const body = await readBody(req);
 
@@ -344,7 +442,12 @@ export async function PUT(req: NextRequest) {
       return fail("通知狀態格式不正確");
     }
 
-    // 只能修改自己的關鍵字
+    if (
+      isActive &&
+      !(await getNotificationStatus(identity))
+    ) {
+      return notificationRequired();
+    }
 
     const { data, error } = await admin
       .from("keyword_alerts")
@@ -362,7 +465,10 @@ export async function PUT(req: NextRequest) {
         error
       );
 
-      return fail("更新通知狀態失敗", 500);
+      return fail(
+        "更新通知狀態失敗",
+        500
+      );
     }
 
     if (!data) {
@@ -385,6 +491,7 @@ export async function PUT(req: NextRequest) {
 
 // ==========================================
 // DELETE：刪除關鍵字
+// 不強制要求通知綁定
 // ==========================================
 
 export async function DELETE(req: NextRequest) {
@@ -406,8 +513,6 @@ export async function DELETE(req: NextRequest) {
     if (!UUID_PATTERN.test(id)) {
       return fail("關鍵字 ID 格式不正確");
     }
-
-    // 只能刪除自己的關鍵字
 
     const { data, error } = await admin
       .from("keyword_alerts")
