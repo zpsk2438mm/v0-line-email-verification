@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState } from "react";
@@ -6,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLiff } from "@/components/liff-provider";
 import { contactRequest } from "@/lib/contact-client";
 import { useToast } from "@/hooks/use-toast";
+import { ConditionSlider, CONDITIONS } from "@/components/condition-slider";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,9 +45,7 @@ interface ListingFormProps {
   isEditing?: boolean;
 }
 
-// ==========================================
 // 商品分類
-// ==========================================
 
 const CATEGORIES = [
   { id: "electronics", label: "📱 電子產品" },
@@ -63,62 +61,61 @@ const CATEGORIES = [
   { id: "other", label: "🔍 其他" },
 ];
 
-// ==========================================
-// 商品新舊程度
-// ==========================================
-
-const CONDITIONS = [
-  { id: "new_sealed", label: "全新未拆封" },
-  { id: "new_opened", label: "全新已拆封" },
-  { id: "like_new", label: "近全新（9成新以上）" },
-  { id: "good", label: "保存良好（7～8成新）" },
-  { id: "fair", label: "有使用痕跡（5～6成新）" },
-  { id: "used", label: "明顯使用痕跡（5成新以下）" },
-];
-
-// ==========================================
 // 商品圖片自動壓縮
-// ==========================================
 
 async function compressImageForAI(blob: Blob): Promise<string> {
   const objectUrl = URL.createObjectURL(blob);
   const maxBytes = 280 * 1024;
+
   try {
     const img = new window.Image();
+
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
-      img.onerror = () => reject(new Error("無法讀取圖片，請使用 JPG 或 PNG 照片。"));
+      img.onerror = () =>
+        reject(new Error("無法讀取圖片，請使用 JPG 或 PNG 照片。"));
       img.src = objectUrl;
     });
+
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
+
     if (!ctx || !img.naturalWidth || !img.naturalHeight) {
       throw new Error("無法處理商品照片。");
     }
+
     const longest = Math.max(img.naturalWidth, img.naturalHeight);
+
     for (const maxSide of [1200, 1000, 800, 640, 480, 320]) {
       const scale = Math.min(1, maxSide / longest);
+
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
       for (const quality of [0.85, 0.75, 0.65, 0.55, 0.45, 0.35]) {
         const result = canvas.toDataURL("image/jpeg", quality);
+
         if (!result.startsWith("data:image/jpeg;base64,")) continue;
+
         const base64 = result.split(",")[1];
-        if (base64 && atob(base64).length <= maxBytes) return base64;
+
+        if (base64 && atob(base64).length <= maxBytes) {
+          return base64;
+        }
       }
     }
+
     throw new Error("圖片無法壓縮至 280 KiB 以下，請更換照片。");
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
 }
 
-// ==========================================
 // 商品刊登表單
-// ==========================================
 
 export default function ListingForm({
   initialData,
@@ -161,48 +158,22 @@ export default function ListingForm({
       ""
   );
 
-  // ========================================
-  // 圖片所有權憑證
-  // ========================================
+  const [imageToken, setImageToken] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
-  const [imageToken, setImageToken] =
-    useState("");
-
-  const [uploadingImage, setUploadingImage] =
-    useState(false);
-
-  const [isSubmitting, setIsSubmitting] =
-    useState(false);
-
-  const [submitError, setSubmitError] =
-    useState("");
-
-  // AI 智慧上架狀態
-
-  const [aiLoading, setAiLoading] =
-    useState(false);
-
-  const [aiError, setAiError] =
-    useState("");
-
-  const [aiSuccess, setAiSuccess] =
-    useState("");
-
-  // 保存實際上傳的壓縮圖片
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiSuccess, setAiSuccess] = useState("");
 
   const [selectedImageFile, setSelectedImageFile] =
     useState<File | null>(null);
 
-  // ==========================================
   // AI 智慧商品辨識
-  // ==========================================
 
   const handleAIRecognition = async () => {
-    if (
-      aiLoading ||
-      uploadingImage ||
-      isSubmitting
-    ) {
+    if (aiLoading || uploadingImage || isSubmitting) {
       return;
     }
 
@@ -217,13 +188,9 @@ export default function ListingForm({
     if (
       !lineUserId ||
       !isAuthenticated ||
-      !userEmail
-        ?.toLowerCase()
-        .endsWith("@stust.edu.tw")
+      !userEmail?.toLowerCase().endsWith("@stust.edu.tw")
     ) {
-      setAiError(
-        "請先完成 LINE 登入及學校信箱驗證。"
-      );
+      setAiError("請先完成 LINE 登入及學校信箱驗證。");
       return;
     }
 
@@ -241,8 +208,6 @@ export default function ListingForm({
     try {
       let imageBlob: Blob;
 
-      // 優先使用已上傳的壓縮圖片
-
       if (selectedImageFile) {
         imageBlob = selectedImageFile;
       } else {
@@ -251,9 +216,7 @@ export default function ListingForm({
         });
 
         if (!response.ok) {
-          throw new Error(
-            "無法讀取商品照片，請重新上傳。"
-          );
+          throw new Error("無法讀取商品照片，請重新上傳。");
         }
 
         imageBlob = await response.blob();
@@ -261,8 +224,6 @@ export default function ListingForm({
 
       const compressedImage =
         await compressImageForAI(imageBlob);
-
-      // 呼叫 AI 智慧上架 API
 
       const result = await contactRequest(
         "/api/ai-listing",
@@ -274,16 +235,11 @@ export default function ListingForm({
       );
 
       if (!result?.success || !result?.data) {
-        throw new Error(
-          result?.error || "AI 商品辨識失敗。"
-        );
+        throw new Error(result?.error || "AI 商品辨識失敗。");
       }
 
       const data = result.data;
-
       let filledFields = 0;
-
-      // 自動填入商品名稱
 
       if (
         typeof data.name === "string" &&
@@ -293,26 +249,18 @@ export default function ListingForm({
         filledFields++;
       }
 
-      // 自動填入商品分類
-
       if (
         typeof data.category === "string" &&
-        CATEGORIES.some(
-          (item) => item.id === data.category
-        )
+        CATEGORIES.some((item) => item.id === data.category)
       ) {
         setCategory(data.category);
         filledFields++;
       }
 
-      // 自動產生商品詳情
-
       let aiDescription =
         typeof data.description === "string"
           ? data.description.trim()
           : "";
-
-      // 書籍 ISBN 辨識
 
       if (
         data.isBook === true &&
@@ -348,8 +296,7 @@ export default function ListingForm({
 
       toast({
         title: "AI 智慧辨識成功",
-        description:
-          "已自動填入商品資訊，請確認後再送出審核。",
+        description: "已自動填入商品資訊，請確認後再送出審核。",
       });
     } catch (error: unknown) {
       const message =
@@ -369,45 +316,29 @@ export default function ListingForm({
     }
   };
 
-  // ==========================================
   // 安全圖片上傳及自動壓縮
-  // ==========================================
 
   const handleImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
-    if (
-      aiLoading ||
-      isSubmitting ||
-      uploadingImage
-    ) {
+    if (aiLoading || isSubmitting || uploadingImage) {
       return;
     }
 
     const input = e.currentTarget;
-
     const file = input.files?.[0];
 
     if (!file) return;
 
-    // 1. 驗證使用者身分
-
     if (
       !lineUserId ||
       !isAuthenticated ||
-      !userEmail
-        ?.toLowerCase()
-        .endsWith("@stust.edu.tw")
+      !userEmail?.toLowerCase().endsWith("@stust.edu.tw")
     ) {
-      setSubmitError(
-        "請先完成 LINE 登入及學校信箱驗證。"
-      );
-
+      setSubmitError("請先完成 LINE 登入及學校信箱驗證。");
       input.value = "";
       return;
     }
-
-    // 2. 驗證圖片格式
 
     if (!file.type.startsWith("image/")) {
       toast({
@@ -419,8 +350,6 @@ export default function ListingForm({
       input.value = "";
       return;
     }
-
-    // 3. 驗證原始圖片大小
 
     if (file.size > 10 * 1024 * 1024) {
       toast({
@@ -439,59 +368,40 @@ export default function ListingForm({
     setAiSuccess("");
 
     try {
-      // 4. 自動壓縮圖片
-
       const compressedImage =
         await compressImageForAI(file);
 
-      // 5. 建立壓縮後的圖片檔案
-
       const binary = atob(compressedImage);
+      const bytes = new Uint8Array(binary.length);
 
-      const bytes = new Uint8Array(
-        binary.length
-      );
-
-      for (
-        let i = 0;
-        i < binary.length;
-        i++
-      ) {
+      for (let i = 0; i < binary.length; i++) {
         bytes[i] = binary.charCodeAt(i);
       }
 
       const compressedFile = new File(
         [bytes],
         "product-image.jpg",
-        {
-          type: "image/jpeg",
-        }
+        { type: "image/jpeg" }
       );
 
-      // 6. 呼叫安全圖片上傳 API
+      if (
+        compressedFile.size === 0 ||
+        compressedFile.size > 300 * 1024 ||
+        binary.length !== compressedFile.size
+      ) {
+        throw new Error(
+          "商品照片容量驗證失敗，請重新選擇照片。"
+        );
+      }
 
-      // 上傳前再次確認圖片實際容量
-
-if (
-  compressedFile.size === 0 ||
-  compressedFile.size > 300 * 1024 ||
-  binary.length !== compressedFile.size
-) {
-  throw new Error(
-    "商品照片容量驗證失敗，請重新選擇照片。"
-  );
-}
-
-console.log("[Product Image] 圖片壓縮結果", {
-  originalBytes: file.size,
-  compressedBytes: compressedFile.size,
-  compressedKiB: Number(
-    (compressedFile.size / 1024).toFixed(2)
-  ),
-  limitBytes: 300 * 1024,
-});
-
-// 6. 呼叫安全圖片上傳 API
+      console.log("[Product Image] 圖片壓縮結果", {
+        originalBytes: file.size,
+        compressedBytes: compressedFile.size,
+        compressedKiB: Number(
+          (compressedFile.size / 1024).toFixed(2)
+        ),
+        limitBytes: 300 * 1024,
+      });
 
       const result = await contactRequest(
         "/api/product-image",
@@ -501,8 +411,6 @@ console.log("[Product Image] 圖片壓縮結果", {
           mimeType: "image/jpeg",
         }
       );
-
-      // 7. 驗證後端回傳的網址及憑證
 
       if (
         !result?.success ||
@@ -517,22 +425,13 @@ console.log("[Product Image] 圖片壓縮結果", {
         );
       }
 
-      // 8. 保存商品照片及所有權憑證
-
       setImageUrl(result.imageUrl);
-
       setImageToken(result.imageToken);
-
-      // 保存實際上傳的圖片供 AI 辨識
-
       setSelectedImageFile(compressedFile);
-
-      // 9. 顯示成功訊息
 
       toast({
         title: "圖片上傳成功",
-        description:
-          "商品照片已自動壓縮並安全上傳。",
+        description: "商品照片已自動壓縮並安全上傳。",
       });
     } catch (error: unknown) {
       const message =
@@ -553,126 +452,78 @@ console.log("[Product Image] 圖片壓縮結果", {
     }
   };
 
-  // ==========================================
-  // 移除商品照片及圖片憑證
-  // ==========================================
+  // 移除商品圖片
 
   const handleRemoveImage = () => {
-    if (
-      aiLoading ||
-      isSubmitting ||
-      uploadingImage
-    ) {
+    if (aiLoading || isSubmitting || uploadingImage) {
       return;
     }
 
     setImageUrl("");
-
     setImageToken("");
-
     setSelectedImageFile(null);
-
     setAiError("");
-
     setAiSuccess("");
   };
 
-  // ==========================================
-  // 安全商品刊登與編輯
-  // ==========================================
+  // 商品送出審核
 
   const handleSubmit = async (
     e: React.FormEvent<HTMLFormElement>
   ) => {
     e.preventDefault();
 
-    if (
-      isSubmitting ||
-      uploadingImage ||
-      aiLoading
-    ) {
+    if (isSubmitting || uploadingImage || aiLoading) {
       return;
     }
 
     setSubmitError("");
 
-    // 1. 確認 LINE 登入
-
     if (!lineUserId) {
-      setSubmitError(
-        "無法取得 LINE 身分，請重新登入。"
-      );
+      setSubmitError("無法取得 LINE 身分，請重新登入。");
       return;
     }
-
-    // 2. 確認學校信箱驗證
 
     if (
       !isAuthenticated ||
-      !userEmail
-        ?.toLowerCase()
-        .endsWith("@stust.edu.tw")
+      !userEmail?.toLowerCase().endsWith("@stust.edu.tw")
     ) {
-      setSubmitError(
-        "請先完成南臺學校信箱驗證。"
-      );
+      setSubmitError("請先完成南臺學校信箱驗證。");
       return;
     }
 
-    // 3. 驗證商品基本資料
-
-    if (
-      !title.trim() ||
-      !category ||
-      price.trim() === ""
-    ) {
-      setSubmitError(
-        "請填寫商品名稱、分類及價格。"
-      );
+    if (!title.trim() || !category || price.trim() === "") {
+      setSubmitError("請填寫商品名稱、分類及價格。");
       return;
     }
 
     if (title.trim().length > 100) {
-      setSubmitError(
-        "商品名稱不得超過 100 字。"
-      );
+      setSubmitError("商品名稱不得超過 100 字。");
       return;
     }
 
     if (description.trim().length > 2000) {
-      setSubmitError(
-        "商品詳情不得超過 2000 字。"
-      );
+      setSubmitError("商品詳情不得超過 2000 字。");
       return;
     }
-
-    // 4. 驗證商品分類
 
     const categoryExists = CATEGORIES.some(
       (item) => item.id === category
     );
 
     if (!categoryExists) {
-      setSubmitError(
-        "請重新選擇商品分類。"
-      );
+      setSubmitError("請重新選擇商品分類。");
       return;
     }
-
-    // 5. 驗證商品新舊程度
 
     const conditionExists = CONDITIONS.some(
       (item) => item.id === condition
     );
 
     if (!conditionExists) {
-      setSubmitError(
-        "請選擇商品新舊程度。"
-      );
+      setSubmitError("請選擇商品新舊程度。");
       return;
     }
-
-    // 6. 驗證商品價格
 
     const numericPrice = Number(price);
 
@@ -681,24 +532,14 @@ console.log("[Product Image] 圖片壓縮結果", {
       numericPrice < 0 ||
       numericPrice > 2147483647
     ) {
-      setSubmitError(
-        "請輸入有效的整數商品價格。"
-      );
+      setSubmitError("請輸入有效的整數商品價格。");
       return;
     }
-
-    // 7. 確認商品照片
 
     if (!imageUrl) {
-      setSubmitError(
-        "請先上傳商品照片。"
-      );
+      setSubmitError("請先上傳商品照片。");
       return;
     }
-
-    // ======================================
-    // 8. 確認圖片所有權憑證
-    // ======================================
 
     const originalImageUrl =
       initialData?.image_url ||
@@ -710,71 +551,42 @@ console.log("[Product Image] 圖片壓縮結果", {
       Boolean(originalImageUrl) &&
       imageUrl === originalImageUrl;
 
-    // 新增商品或更換照片必須具有憑證
-    // 編輯商品且保留原照片時不需要重新上傳
-
-    if (
-      !keepingOriginalImage &&
-      !imageToken.trim()
-    ) {
+    if (!keepingOriginalImage && !imageToken.trim()) {
       setSubmitError(
         "缺少商品照片驗證憑證，請移除照片後重新上傳。"
       );
       return;
     }
 
-    // 9. 確認編輯商品 ID
-
     if (isEditing && !initialData?.id) {
-      setSubmitError(
-        "找不到要編輯的商品 ID。"
-      );
+      setSubmitError("找不到要編輯的商品 ID。");
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      // 10. 建立商品提交資料
-      // 不由前端指定賣家身分或審核結果
-
       const payload = {
         ...(isEditing
-          ? {
-              productId: initialData?.id,
-            }
+          ? { productId: initialData?.id }
           : {}),
-
         name: title.trim(),
-
         category,
-
         condition,
-
         price: numericPrice,
-
         description: description.trim(),
-
         image_url: imageUrl,
-
-        // 傳遞圖片所有權憑證
-
         imageToken,
       };
 
-      console.log(
-        "[Product Submit] 準備提交商品",
-        {
-          category,
-          condition,
-          price: numericPrice,
-          hasImage: Boolean(imageUrl),
-          hasImageToken: Boolean(imageToken),
-          isEditing,
-        }
-      );
-
-      // 11. 呼叫安全商品刊登 API
+      console.log("[Product Submit] 準備提交商品", {
+        category,
+        condition,
+        price: numericPrice,
+        hasImage: Boolean(imageUrl),
+        hasImageToken: Boolean(imageToken),
+        isEditing,
+      });
 
       const result = await contactRequest(
         "/api/product-submit",
@@ -793,40 +605,21 @@ console.log("[Product Image] 圖片壓縮結果", {
         );
       }
 
-      console.log(
-        "[Product Submit] 商品儲存成功",
-        {
-          productId: result.productId,
-          status: result.status,
-          aiReviewStatus:
-            result.aiReviewStatus,
-        }
-      );
-
-      // LINE 通知交由 Supabase
-      // product_line_notification 觸發器處理
-      // 不再由前端重複呼叫 /api/notify
-
-      // 12. 顯示成功提示
-
-      toast({
-        title: isEditing
-          ? "更新成功"
-          : "刊登成功",
-
-        description:
-          "商品已送出審核，審核通過後將公開於市集！",
+      console.log("[Product Submit] 商品儲存成功", {
+        productId: result.productId,
+        status: result.status,
+        aiReviewStatus: result.aiReviewStatus,
       });
 
-      // 13. 返回我的商品
+      toast({
+        title: isEditing ? "更新成功" : "刊登成功",
+        description: "商品已送出審核，審核通過後將公開於市集！",
+      });
 
       router.push("/my-listings");
       router.refresh();
     } catch (err: unknown) {
-      console.error(
-        "[Product Submit] 商品儲存失敗:",
-        err
-      );
+      console.error("[Product Submit] 商品儲存失敗:", err);
 
       const msg =
         err instanceof Error
@@ -845,10 +638,6 @@ console.log("[Product Image] 圖片壓縮結果", {
     }
   };
 
-  // ==========================================
-  // LINE 登入載入畫面
-  // ==========================================
-
   if (isLiffLoading) {
     return (
       <div className="flex flex-col items-center justify-center p-12 space-y-4">
@@ -861,31 +650,21 @@ console.log("[Product Image] 圖片壓縮結果", {
     );
   }
 
-  // ==========================================
-  // 商品刊登介面
-  // ==========================================
-
   return (
     <Card className="w-full max-w-2xl mx-auto shadow-sm">
       <CardHeader>
         <CardTitle className="text-xl text-center">
-          {isEditing
-            ? "編輯二手物品"
-            : "刊登二手物品"}
+          {isEditing ? "編輯二手物品" : "刊登二手物品"}
         </CardTitle>
       </CardHeader>
 
       <CardContent>
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-6"
-        >
+        <form onSubmit={handleSubmit} className="space-y-6">
+
           {/* 商品照片 */}
 
           <div className="space-y-2">
-            <Label>
-              商品照片（1 張）*
-            </Label>
+            <Label>商品照片（1 張）*</Label>
 
             {imageUrl ? (
               <div className="relative w-40 h-40 rounded-xl overflow-hidden border">
@@ -968,8 +747,6 @@ console.log("[Product Image] 圖片壓縮結果", {
                 </div>
               </div>
 
-              {/* AI 功能介紹 */}
-
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex items-center gap-1.5 rounded-lg bg-white/80 p-2 text-xs text-purple-700">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -991,8 +768,6 @@ console.log("[Product Image] 圖片壓縮結果", {
                   書籍 ISBN 辨識
                 </div>
               </div>
-
-              {/* AI 辨識按鈕 */}
 
               <Button
                 type="button"
@@ -1021,15 +796,11 @@ console.log("[Product Image] 圖片壓縮結果", {
                 )}
               </Button>
 
-              {/* 尚未上傳照片 */}
-
               {!imageUrl && (
                 <p className="text-center text-xs text-purple-500">
                   請先上傳商品照片，即可使用 AI 智慧辨識。
                 </p>
               )}
-
-              {/* AI 辨識中 */}
 
               {aiLoading && (
                 <div
@@ -1054,8 +825,6 @@ console.log("[Product Image] 圖片壓縮結果", {
                 </div>
               )}
 
-              {/* AI 辨識成功 */}
-
               {aiSuccess && (
                 <div
                   role="status"
@@ -1074,8 +843,6 @@ console.log("[Product Image] 圖片壓縮結果", {
                   </div>
                 </div>
               )}
-
-              {/* AI 辨識失敗 */}
 
               {aiError && (
                 <div
@@ -1100,8 +867,6 @@ console.log("[Product Image] 圖片壓縮結果", {
                 </div>
               )}
 
-              {/* AI 使用提醒 */}
-
               <div className="border-t border-purple-200 pt-3">
                 <p className="text-xs leading-relaxed text-purple-600">
                   AI 辨識結果僅供參考，可自行修改。
@@ -1116,16 +881,12 @@ console.log("[Product Image] 圖片壓縮結果", {
           {/* 商品名稱 */}
 
           <div className="space-y-2">
-            <Label htmlFor="title">
-              商品名稱 *
-            </Label>
+            <Label htmlFor="title">商品名稱 *</Label>
 
             <Input
               id="title"
               value={title}
-              onChange={(e) =>
-                setTitle(e.target.value)
-              }
+              onChange={(e) => setTitle(e.target.value)}
               placeholder="例：大一英文課本"
               disabled={aiLoading || isSubmitting}
               maxLength={100}
@@ -1136,17 +897,13 @@ console.log("[Product Image] 圖片壓縮結果", {
           {/* 商品分類 */}
 
           <div className="space-y-2">
-            <Label htmlFor="category">
-              分類 *
-            </Label>
+            <Label htmlFor="category">分類 *</Label>
 
             <select
               id="category"
               name="category"
               value={category}
-              onChange={(e) =>
-                setCategory(e.target.value)
-              }
+              onChange={(e) => setCategory(e.target.value)}
               disabled={aiLoading || isSubmitting}
               required
               className="flex h-12 w-full min-w-0 appearance-auto rounded-xl border border-input bg-background px-3 py-2 text-base text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[#D95300] disabled:opacity-50"
@@ -1156,47 +913,21 @@ console.log("[Product Image] 圖片壓縮結果", {
               </option>
 
               {CATEGORIES.map((item) => (
-                <option
-                  key={item.id}
-                  value={item.id}
-                >
+                <option key={item.id} value={item.id}>
                   {item.label}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* 商品新舊程度 */}
+          {/* 新增：商品新舊程度橘色漸層拉條 */}
 
           <div className="space-y-2">
-            <Label htmlFor="condition">
-              商品新舊程度 *
-            </Label>
-
-            <select
-              id="condition"
-              name="condition"
+            <ConditionSlider
               value={condition}
-              onChange={(e) =>
-                setCondition(e.target.value)
-              }
+              onChange={setCondition}
               disabled={isSubmitting}
-              required
-              className="flex h-12 w-full min-w-0 appearance-auto rounded-xl border border-input bg-background px-3 py-2 text-base text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[#D95300]"
-            >
-              <option value="" disabled>
-                請選擇商品新舊程度
-              </option>
-
-              {CONDITIONS.map((item) => (
-                <option
-                  key={item.id}
-                  value={item.id}
-                >
-                  {item.label}
-                </option>
-              ))}
-            </select>
+            />
 
             <p className="text-xs text-slate-500">
               請依照商品實際使用狀況選擇。
@@ -1219,9 +950,7 @@ console.log("[Product Image] 圖片壓縮結果", {
               inputMode="numeric"
               placeholder="請輸入金額"
               value={price}
-              onChange={(e) =>
-                setPrice(e.target.value)
-              }
+              onChange={(e) => setPrice(e.target.value)}
               disabled={isSubmitting}
               required
               className="h-12 rounded-xl"
@@ -1248,17 +977,13 @@ console.log("[Product Image] 圖片壓縮結果", {
           {/* 商品詳情 */}
 
           <div className="space-y-2">
-            <Label htmlFor="description">
-              商品詳情
-            </Label>
+            <Label htmlFor="description">商品詳情</Label>
 
             <Textarea
               id="description"
               rows={4}
               value={description}
-              onChange={(e) =>
-                setDescription(e.target.value)
-              }
+              onChange={(e) => setDescription(e.target.value)}
               placeholder="說明物品瑕疵、面交地點等"
               disabled={aiLoading || isSubmitting}
               maxLength={2000}
