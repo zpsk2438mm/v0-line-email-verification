@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useId } from "react";
@@ -79,13 +78,13 @@ export function ConditionSlider({
   return (
     <section
       aria-labelledby={titleId}
-      className="min-w-0 rounded-[22px] border-[8px] border-[#FFF3E7] bg-white p-3 sm:p-5"
+      className="min-w-0 rounded-2xl border-4 border-[#FFF3E7] bg-white px-3 py-2.5 sm:px-4 sm:py-3"
     >
       {/* 商品新舊程度標題 */}
 
       <h3
         id={titleId}
-        className="text-left text-base font-semibold text-slate-800"
+        className="text-left text-sm font-semibold text-slate-800"
       >
         商品新舊程度
 
@@ -100,7 +99,7 @@ export function ConditionSlider({
 
       <p
         aria-live={editable ? "polite" : undefined}
-        className={`mt-4 min-h-7 text-center text-base font-semibold sm:text-xl ${
+        className={`mt-1.5 text-center text-base font-semibold ${
           selected
             ? "text-[#D95300]"
             : "text-slate-500"
@@ -109,12 +108,18 @@ export function ConditionSlider({
         {currentLabel}
       </p>
 
-      {/* 橘色漸層拉條 */}
+      {/* 扁平式橘色漸層拉條 */}
 
-      <div className="relative mt-4 pt-7">
-        <div className="relative h-10 rounded-full bg-gradient-to-r from-[#FFEBD1] via-[#FF9B43] to-[#BE4B10] sm:h-12">
+      <div className="relative mt-1 pt-3">
+        <div
+          className="relative h-5 rounded-full sm:h-6"
+          style={{
+            background:
+              "linear-gradient(to right, #FFEBD1 0%, #FFD3A1 20%, #FFAA60 40%, #FF8C32 60%, #E87519 80%, #BE4B10 100%)",
+          }}
+        >
 
-          {/* 倒三角形與白色圓形指標 */}
+          {/* 縮小版倒三角形與圓形指標 */}
 
           {selected && (
             <div
@@ -129,23 +134,23 @@ export function ConditionSlider({
               }}
             >
               <span
-                className="absolute -top-7 h-0 w-0 border-x-[10px] border-t-[17px] border-x-transparent border-t-[#96300F] sm:border-x-[13px] sm:border-t-[22px]"
+                className="absolute -top-3 h-0 w-0 border-x-[6px] border-t-[9px] border-x-transparent border-t-[#96300F]"
               />
 
               <span
-                className="h-8 w-8 rounded-full border-[5px] border-[#96300F] bg-white sm:h-10 sm:w-10"
+                className="h-4 w-4 rounded-full border-[3px] border-[#96300F] bg-white sm:h-5 sm:w-5"
               />
             </div>
           )}
 
-          {/* 刊登及編輯頁可拖曳 */}
+          {/* 刊登頁與編輯頁可拖曳 */}
 
           {editable && (
             <div
               className="absolute inset-y-0 z-20 rounded-full focus-within:ring-2 focus-within:ring-[#D95300] focus-within:ring-offset-2"
               style={{
-                left: "calc(8.333333% - 12px)",
-                right: "calc(8.333333% - 12px)",
+                left: "calc(8.333333% - 8px)",
+                right: "calc(8.333333% - 8px)",
               }}
             >
               <input
@@ -157,7 +162,7 @@ export function ConditionSlider({
                 disabled={disabled}
                 aria-labelledby={titleId}
                 aria-valuetext={currentLabel}
-                className="absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-full bg-transparent opacity-0 disabled:cursor-not-allowed [&::-webkit-slider-thumb]:h-6 [&::-webkit-slider-thumb]:w-6 [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:h-6 [&::-moz-range-thumb]:w-6 [&::-moz-range-thumb]:border-0"
+                className="absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none rounded-full bg-transparent opacity-0 disabled:cursor-not-allowed [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:border-0"
                 onChange={(event) =>
                   choose(
                     Number(event.currentTarget.value)
@@ -202,10 +207,10 @@ export function ConditionSlider({
 
       {/* 六個商品新舊程度選項 */}
 
-      <div className="mt-4 grid grid-cols-6 gap-0.5 text-center text-[11px] leading-snug sm:mt-6 sm:text-sm">
+      <div className="mt-1.5 grid grid-cols-6 gap-0.5 text-center text-[11px] leading-tight sm:text-xs">
         {CONDITIONS.map((item, i) => {
           const labelClass =
-            `min-w-0 break-words rounded-md px-0.5 py-2 ${
+            `min-w-0 break-words rounded-md px-0.5 py-1 ${
               i === index
                 ? "font-semibold text-[#D95300]"
                 : "text-[#806C60]"
