@@ -36,7 +36,9 @@ import {
   type SearchProduct,
 } from "@/lib/contextual-search";
 
+// ==========================================
 // 商品資料格式
+// ==========================================
 
 interface Product extends SearchProduct {
   category: string;
@@ -55,7 +57,9 @@ interface ProductsResponse {
   };
 }
 
-// AI搜尋結果格式
+// ==========================================
+// AI 搜尋結果格式
+// ==========================================
 
 interface ContextResult {
   query: string;
@@ -68,7 +72,9 @@ interface ContextResult {
   notice: string;
 }
 
+// ==========================================
 // 保留原本11種商品分類
+// ==========================================
 
 const CATEGORIES = [
   { id: "all", label: "✨ 全部" },
@@ -89,6 +95,10 @@ const PAGE_LIMIT = 100;
 const MAX_PAGES = 1000;
 const PRIORITY_IMAGE_COUNT = 1;
 
+// ==========================================
+// 價格格式驗證
+// ==========================================
+
 function validPrice(
   value: unknown
 ): value is number | null {
@@ -103,9 +113,62 @@ function validPrice(
   );
 }
 
+// ==========================================
+// 新增：訪客 AI 搜尋
+// 不需要登入憑證
+// ==========================================
+
+async function guestSearch(
+  query: string
+) {
+
+  const response = await fetch(
+    "/api/ai-search",
+    {
+      method: "POST",
+
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+
+      body: JSON.stringify({
+        query,
+      }),
+
+      cache: "no-store",
+
+      signal: AbortSignal.timeout(
+        55000
+      ),
+    }
+  );
+
+  const result = await response
+    .json()
+    .catch(() => null);
+
+  if (!response.ok) {
+
+    const message =
+      typeof result?.error === "string"
+        ? result.error
+        : "AI搜尋暫時無法使用";
+
+    throw new Error(
+      `${message}（HTTP ${response.status}）`
+    );
+  }
+
+  return result;
+}
+
+// ==========================================
 // 市集首頁
+// ==========================================
 
 export default function ExploreProductsPage() {
+
   const {
     isLoading: liffLoading,
     isAuthenticated,
@@ -125,26 +188,45 @@ export default function ExploreProductsPage() {
   const [searchQuery, setSearchQuery] =
     useState("");
 
-  const [selectedCategory, setSelectedCategory] =
-    useState("all");
+  const [
+    selectedCategory,
+    setSelectedCategory,
+  ] = useState("all");
 
-  const [refreshVersion, setRefreshVersion] =
-    useState(0);
+  const [
+    refreshVersion,
+    setRefreshVersion,
+  ] = useState(0);
 
-  // AI動態語意搜尋狀態
+  // ========================================
+  // AI 動態語意搜尋狀態
+  // ========================================
 
-  const [contextResult, setContextResult] =
-    useState<ContextResult | null>(null);
+  const [
+    contextResult,
+    setContextResult,
+  ] = useState<ContextResult | null>(
+    null
+  );
 
-  const [aiLoading, setAiLoading] =
-    useState(false);
+  const [
+    aiLoading,
+    setAiLoading,
+  ] = useState(false);
 
-  const [searchNotice, setSearchNotice] =
-    useState("");
+  const [
+    searchNotice,
+    setSearchNotice,
+  ] = useState("");
 
   const requestVersion = useRef(0);
 
-  const canUseAI = Boolean(
+  // ========================================
+  // 區分訪客及會員
+  // 不再限制訪客使用 AI
+  // ========================================
+
+  const isVerifiedMember = Boolean(
     isAuthenticated &&
     lineUserId &&
     userEmail
@@ -152,13 +234,15 @@ export default function ExploreProductsPage() {
       .endsWith("@stust.edu.tw")
   );
 
-  const identityKey = canUseAI
-    ? `${lineUserId}:${userEmail}`
-    : "guest";
+  const identityKey =
+    isVerifiedMember
+      ? `${lineUserId}:${userEmail}`
+      : "guest";
 
-  // 避免舊的AI搜尋結果覆蓋新搜尋
+  // 避免舊搜尋結果覆蓋新搜尋
 
   useEffect(() => {
+
     requestVersion.current++;
 
     setContextResult(null);
@@ -168,11 +252,15 @@ export default function ExploreProductsPage() {
     return () => {
       requestVersion.current++;
     };
+
   }, [identityKey]);
 
+  // ========================================
   // 1. 保留原本公開商品分頁讀取
+  // ========================================
 
   useEffect(() => {
+
     if (liffLoading) return;
 
     let cancelled = false;
@@ -181,7 +269,9 @@ export default function ExploreProductsPage() {
       new AbortController();
 
     async function fetchProducts() {
+
       try {
+
         setFetching(true);
         setErrorMessage("");
 
@@ -191,9 +281,11 @@ export default function ExploreProductsPage() {
         let page = 1;
 
         while (true) {
+
           if (cancelled) return;
 
           if (page > MAX_PAGES) {
+
             throw new Error(
               "商品數量超過目前查詢上限。"
             );
@@ -221,6 +313,7 @@ export default function ExploreProductsPage() {
           if (cancelled) return;
 
           if (!response.ok) {
+
             throw new Error(
               result?.error ||
                 `商品載入失敗（HTTP ${response.status}）`
@@ -233,24 +326,30 @@ export default function ExploreProductsPage() {
             typeof result.pagination?.hasNextPage !==
               "boolean"
           ) {
+
             throw new Error(
               "商品資料回傳格式不正確。"
             );
           }
 
-          for (const product of result.products) {
+          for (
+            const product of result.products
+          ) {
+
             if (
               !product ||
               typeof product.id !== "string" ||
               !product.id ||
               typeof product.name !== "string"
             ) {
+
               throw new Error(
                 "商品資料格式不正確。"
               );
             }
 
             if (isPublicProduct(product)) {
+
               allProducts.set(
                 product.id,
                 product
@@ -258,7 +357,9 @@ export default function ExploreProductsPage() {
             }
           }
 
-          if (!result.pagination.hasNextPage) {
+          if (
+            !result.pagination.hasNextPage
+          ) {
             break;
           }
 
@@ -266,12 +367,14 @@ export default function ExploreProductsPage() {
         }
 
         if (!cancelled) {
+
           setProducts([
             ...allProducts.values(),
           ]);
         }
 
       } catch (error) {
+
         if (
           cancelled ||
           controller.signal.aborted
@@ -288,6 +391,7 @@ export default function ExploreProductsPage() {
         );
 
       } finally {
+
         if (!cancelled) {
           setFetching(false);
         }
@@ -297,6 +401,7 @@ export default function ExploreProductsPage() {
     void fetchProducts();
 
     return () => {
+
       cancelled = true;
       controller.abort();
     };
@@ -306,9 +411,12 @@ export default function ExploreProductsPage() {
     refreshVersion,
   ]);
 
+  // ========================================
   // 2. 返回一般搜尋
+  // ========================================
 
   function resetContext() {
+
     requestVersion.current++;
 
     setContextResult(null);
@@ -316,17 +424,23 @@ export default function ExploreProductsPage() {
     setSearchNotice("");
   }
 
-  function updateSearch(value: string) {
+  function updateSearch(
+    value: string
+  ) {
+
     resetContext();
     setSearchQuery(value);
   }
 
+  // ========================================
   // 3. 本地備援搜尋
+  // ========================================
 
   function localResult(
     query: string,
     notice: string
   ): ContextResult {
+
     const budget =
       parseSearchQuery(query);
 
@@ -335,18 +449,25 @@ export default function ExploreProductsPage() {
       mode: "local",
       products: null,
       intent: "",
-      keywords: localKeywords(query).slice(0, 12),
+
+      keywords:
+        localKeywords(query).slice(0, 12),
+
       minPrice: budget.minPrice,
       maxPrice: budget.maxPrice,
       notice,
     };
   }
 
-  // 4. Gemini動態語意搜尋2.0
+  // ========================================
+  // 4. Gemini 動態語意搜尋 2.1
+  // 訪客及會員皆可使用
+  // ========================================
 
   async function handleContextSearch(
     value = searchQuery
   ) {
+
     const query = value.trim();
 
     if (
@@ -359,8 +480,10 @@ export default function ExploreProductsPage() {
     }
 
     if (
-      query.length > MAX_CONTEXT_QUERY_LENGTH
+      query.length >
+      MAX_CONTEXT_QUERY_LENGTH
     ) {
+
       setSearchNotice(
         "情境搜尋請輸入120字以內。"
       );
@@ -374,40 +497,41 @@ export default function ExploreProductsPage() {
     setSearchQuery(value);
     setContextResult(null);
     setSearchNotice("");
-
-    // 訪客使用本地搜尋
-
-    if (!canUseAI) {
-      setContextResult(
-        localResult(
-          query,
-          "目前是本地關聯搜尋，支援有限情境。完成LINE及學校信箱驗證後可使用完整AI分析。"
-        )
-      );
-
-      return;
-    }
-
     setAiLoading(true);
 
     try {
-      // 呼叫Gemini動態商品分析API
 
-      const result = await contactRequest(
-        "/api/ai-search",
-        "POST",
-        { query }
-      );
+      // ====================================
+      // 會員使用原本安全身分驗證 API
+      // 訪客使用公開 AI 搜尋 API
+      // ====================================
 
-      if (version !== requestVersion.current) {
+      const result =
+        isVerifiedMember
+
+          ? await contactRequest(
+              "/api/ai-search",
+              "POST",
+              { query }
+            )
+
+          : await guestSearch(
+              query
+            );
+
+      if (
+        version !== requestVersion.current
+      ) {
         return;
       }
 
-      // 驗證後端回傳的真實商品
+      // 驗證後端回傳資料
 
       if (
         !result?.success ||
-        !["ai", "local"].includes(result.mode) ||
+        !["ai", "local"].includes(
+          result.mode
+        ) ||
         !Array.isArray(result.products) ||
         !result.products.every(
           (p: Product) =>
@@ -420,6 +544,7 @@ export default function ExploreProductsPage() {
         !validPrice(result.minPrice) ||
         !validPrice(result.maxPrice)
       ) {
+
         throw new Error(
           "AI回傳格式異常"
         );
@@ -440,12 +565,17 @@ export default function ExploreProductsPage() {
 
         notice:
           result.mode === "ai"
-            ? "已依實際商品內容進行語意分析。"
+
+            ? "已依市集實際商品內容進行AI語意分析。"
+
             : "目前沒有可供分析的商品。",
       });
 
     } catch (error) {
-      if (version !== requestVersion.current) {
+
+      if (
+        version !== requestVersion.current
+      ) {
         return;
       }
 
@@ -454,14 +584,56 @@ export default function ExploreProductsPage() {
           ? error.message
           : "";
 
-      const reason =
+      let reason =
+        "AI暫時無法使用";
+
+      if (
         message.includes("HTTP 429")
-          ? "AI額度不足或搜尋過於頻繁"
-          : message.includes("HTTP 401")
-            ? "校園身分驗證未通過"
-            : message.includes("HTTP 422")
-              ? "商品超過AI單次分析上限，請縮小預算範圍"
-              : "AI暫時無法使用";
+      ) {
+
+        if (
+          message.includes("訪客每小時")
+        ) {
+
+          reason =
+            "訪客每小時5次AI搜尋額度已用完，可稍後再試或完成校園身分驗證";
+
+        } else if (
+          message.includes("全站AI搜尋額度")
+        ) {
+
+          reason =
+            "全站AI搜尋額度暫時用完";
+
+        } else if (
+          message.includes("至少5秒")
+        ) {
+
+          reason =
+            "搜尋過於頻繁，請間隔至少5秒";
+
+        } else {
+
+          reason =
+            "AI額度不足或搜尋過於頻繁";
+        }
+
+      } else if (
+        message.includes("HTTP 401")
+      ) {
+
+        reason =
+          "校園身分驗證未通過";
+
+      } else if (
+        message.includes("HTTP 422")
+      ) {
+
+        reason =
+          "商品超過AI單次分析上限，請縮小預算範圍";
+      }
+
+      // AI 失敗時自動切換本地搜尋
 
       setContextResult(
         localResult(
@@ -471,15 +643,22 @@ export default function ExploreProductsPage() {
       );
 
     } finally {
-      if (version === requestVersion.current) {
+
+      if (
+        version === requestVersion.current
+      ) {
+
         setAiLoading(false);
       }
     }
   }
 
-  // 5. 一般搜尋及AI語意搜尋
+  // ========================================
+  // 5. 一般搜尋及 AI 語意搜尋
+  // ========================================
 
   const filteredProducts = useMemo(() => {
+
     const available = products.filter(
       p =>
         isPublicProduct(p) &&
@@ -490,43 +669,49 @@ export default function ExploreProductsPage() {
     );
 
     if (contextResult) {
-      // 使用後端剛查詢的真實公開商品
-      // 不再以原始搜尋句子過濾商品
 
-      if (contextResult.products !== null) {
-        return contextResult.products.flatMap(p => {
-          if (
-            !isPublicProduct(p) ||
-            (
-              selectedCategory !== "all" &&
-              p.category !== selectedCategory
-            )
-          ) {
-            return [];
-          }
+      // AI 回傳真實公開商品
 
-          const price = Number(p.price);
+      if (
+        contextResult.products !== null
+      ) {
 
-          if (
-            !Number.isFinite(price) ||
-            price < 0 ||
-            (
-              contextResult.minPrice !== null &&
-              price < contextResult.minPrice
-            ) ||
-            (
-              contextResult.maxPrice !== null &&
-              price > contextResult.maxPrice
-            )
-          ) {
-            return [];
-          }
+        return contextResult.products
+          .flatMap(p => {
 
-          return [p];
-        });
+            if (
+              !isPublicProduct(p) ||
+              (
+                selectedCategory !== "all" &&
+                p.category !== selectedCategory
+              )
+            ) {
+              return [];
+            }
+
+            const price =
+              Number(p.price);
+
+            if (
+              !Number.isFinite(price) ||
+              price < 0 ||
+              (
+                contextResult.minPrice !== null &&
+                price < contextResult.minPrice
+              ) ||
+              (
+                contextResult.maxPrice !== null &&
+                price > contextResult.maxPrice
+              )
+            ) {
+              return [];
+            }
+
+            return [p];
+          });
       }
 
-      // AI失敗或訪客使用本地備援
+      // 本地備援搜尋
 
       return rankContextProducts(
         available,
@@ -537,18 +722,23 @@ export default function ExploreProductsPage() {
     // 保留原本即時關鍵字搜尋
 
     const query =
-      searchQuery.trim().toLowerCase();
+      searchQuery
+        .trim()
+        .toLowerCase();
 
     return query
+
       ? available.filter(
           p =>
             p.name
               .toLowerCase()
               .includes(query) ||
+
             (p.description || "")
               .toLowerCase()
               .includes(query)
         )
+
       : available;
 
   }, [
@@ -558,25 +748,34 @@ export default function ExploreProductsPage() {
     contextResult,
   ]);
 
-  // 6. LINE身分同步
+  // ========================================
+  // 6. LINE 資料同步
+  // ========================================
 
   if (liffLoading) {
+
     return (
+
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#FDFBF7]">
 
         <Loader2 className="h-8 w-8 animate-spin text-[#D35400]" />
 
         <p className="text-sm text-slate-500">
+
           正在安全同步您的 LINE 個人資料...
+
         </p>
 
       </div>
     );
   }
 
+  // ========================================
   // 7. 市集首頁介面
+  // ========================================
 
   return (
+
     <main className="min-h-screen bg-[#FDFBF7] pb-20">
 
       {/* 頂部導覽列 */}
@@ -592,18 +791,22 @@ export default function ExploreProductsPage() {
         </div>
 
         <h1 className="text-lg font-bold text-slate-800">
+
           市集首頁
+
         </h1>
 
       </header>
 
       <div className="mx-auto max-w-lg space-y-4 px-4 pt-5">
 
-        {/* 搜尋欄 */}
+        {/* 商品搜尋欄 */}
 
         <form
           onSubmit={e => {
+
             e.preventDefault();
+
             void handleContextSearch();
           }}
           className="space-y-3"
@@ -620,23 +823,37 @@ export default function ExploreProductsPage() {
               className="rounded-xl border-slate-200 bg-white py-5 pl-10 pr-4 focus-visible:ring-[#D35400]"
               value={searchQuery}
               onChange={e =>
-                updateSearch(e.target.value)
+                updateSearch(
+                  e.target.value
+                )
               }
             />
 
           </div>
 
-          {/* AI情境式關聯搜尋 */}
+          {/* AI 情境式關聯搜尋 */}
 
           <section className="space-y-2.5 rounded-2xl border border-orange-100 bg-white p-3">
 
-            <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#D35400]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
 
-              <Sparkles className="h-4 w-4" />
+              <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#D35400]">
 
-              情境式關聯搜尋
+                <Sparkles className="h-4 w-4" />
 
-            </h2>
+                情境式關聯搜尋
+
+              </h2>
+
+              <span className="rounded-full bg-[#FFF3E7] px-2.5 py-1 text-[10px] font-medium text-[#A84913]">
+
+                {isVerifiedMember
+                  ? "會員 AI"
+                  : "訪客 AI"}
+
+              </span>
+
+            </div>
 
             <p className="text-xs text-slate-500">
 
@@ -659,13 +876,16 @@ export default function ExploreProductsPage() {
                     Boolean(errorMessage)
                   }
                   onClick={() => {
+
                     void handleContextSearch(
                       scenario
                     );
                   }}
                   className={`rounded-full border px-3 py-1.5 text-xs disabled:opacity-50 ${
                     searchQuery === scenario
+
                       ? "border-[#D35400] bg-[#D35400] text-white"
+
                       : "border-orange-100 bg-orange-50/50 text-[#A84913]"
                   }`}
                 >
@@ -678,7 +898,7 @@ export default function ExploreProductsPage() {
 
             </div>
 
-            {/* AI搜尋按鈕 */}
+            {/* 訪客與會員共用 AI 搜尋按鈕 */}
 
             <button
               type="submit"
@@ -702,20 +922,28 @@ export default function ExploreProductsPage() {
               )}
 
               {aiLoading
+
                 ? "AI正在分析實際商品..."
-                : canUseAI
-                  ? "AI 智慧情境搜尋"
-                  : "情境關聯搜尋"}
+
+                : "AI 智慧情境搜尋"}
 
             </button>
 
-            {/* AI資料使用說明 */}
+            {/* AI 搜尋額度說明 */}
 
             <p className="text-[11px] leading-relaxed text-slate-500">
 
-              {canUseAI
-                ? "搜尋文字及部分公開商品資訊將傳送至Gemini分析，請勿輸入個人資料。"
-                : "訪客可使用本地關聯搜尋；完成校園身分驗證後可使用AI。"}
+              {isVerifiedMember
+
+                ? "會員每分鐘可使用6次AI搜尋。"
+
+                : "免登入即可使用AI搜尋，每個網路IP每小時最多5次。"}
+
+            </p>
+
+            <p className="text-[10px] leading-relaxed text-slate-400">
+
+              搜尋文字及部分公開商品資訊將傳送至Gemini分析，請勿輸入個人資料。
 
             </p>
 
@@ -734,7 +962,7 @@ export default function ExploreProductsPage() {
 
             )}
 
-            {/* AI需求分析結果 */}
+            {/* AI 需求分析結果 */}
 
             {contextResult && (
 
@@ -748,7 +976,9 @@ export default function ExploreProductsPage() {
                   <p className="text-xs font-bold text-[#A84913]">
 
                     {contextResult.mode === "ai"
+
                       ? "AI 需求分析"
+
                       : "本地關聯搜尋"}
 
                   </p>
@@ -765,7 +995,7 @@ export default function ExploreProductsPage() {
 
                 </div>
 
-                {/* AI理解的需求 */}
+                {/* AI 理解的需求 */}
 
                 {contextResult.intent && (
 
@@ -777,13 +1007,13 @@ export default function ExploreProductsPage() {
 
                 )}
 
-                <p className="text-xs text-[#805638]">
+                <p className="text-xs leading-relaxed text-[#805638]">
 
                   {contextResult.notice}
 
                 </p>
 
-                {/* AI關聯關鍵字 */}
+                {/* AI 關聯關鍵字 */}
 
                 {contextResult.keywords.length > 0 && (
 
@@ -831,14 +1061,16 @@ export default function ExploreProductsPage() {
 
                 )}
 
-                {/* 避免分類限制造成搜尋不到商品 */}
+                {/* 分類限制提醒 */}
 
                 {selectedCategory !== "all" && (
 
                   <button
                     type="button"
                     onClick={() =>
-                      setSelectedCategory("all")
+                      setSelectedCategory(
+                        "all"
+                      )
                     }
                     className="text-xs text-[#A84913] underline"
                   >
@@ -867,11 +1099,15 @@ export default function ExploreProductsPage() {
               key={category.id}
               type="button"
               onClick={() =>
-                setSelectedCategory(category.id)
+                setSelectedCategory(
+                  category.id
+                )
               }
               className={`h-9 shrink-0 rounded-full px-4 text-xs font-medium transition-all ${
                 selectedCategory === category.id
+
                   ? "bg-[#D35400] text-white shadow-md"
+
                   : "border bg-white text-slate-600"
               }`}
             >
@@ -897,7 +1133,9 @@ export default function ExploreProductsPage() {
             <Flame className="h-4 w-4 fill-[#D35400] text-[#D35400]" />
 
             {contextResult || aiLoading
+
               ? "關聯搜尋結果"
+
               : "推薦商品"}
 
           </h2>
@@ -905,14 +1143,16 @@ export default function ExploreProductsPage() {
           <span className="text-xs text-slate-400">
 
             {fetching || aiLoading
+
               ? "載入中..."
+
               : `共 ${filteredProducts.length} 件`}
 
           </span>
 
         </div>
 
-        {/* 載入及AI分析畫面 */}
+        {/* 商品載入及 AI 分析 */}
 
         {fetching || aiLoading ? (
 
@@ -947,6 +1187,7 @@ export default function ExploreProductsPage() {
             <button
               type="button"
               onClick={() => {
+
                 resetContext();
 
                 setFetching(true);
@@ -976,7 +1217,9 @@ export default function ExploreProductsPage() {
 
               {contextResult?.mode === "local" &&
                 contextResult.products === null
+
                 ? "本地搜尋未找到符合條件的商品"
+
                 : "目前沒有符合條件的商品"}
 
             </p>
@@ -995,7 +1238,7 @@ export default function ExploreProductsPage() {
 
         ) : (
 
-          /* 保留原本雙欄商品卡片及收藏功能 */
+          /* 保留雙欄商品卡片及收藏功能 */
 
           <div className="grid grid-cols-2 gap-4">
 
@@ -1006,7 +1249,8 @@ export default function ExploreProductsPage() {
                   key={product.id}
                   product={product}
                   priority={
-                    index < PRIORITY_IMAGE_COUNT
+                    index <
+                    PRIORITY_IMAGE_COUNT
                   }
                 />
 
